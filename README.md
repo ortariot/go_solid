@@ -40,17 +40,14 @@ SQLiteRepo, InMemoryRepository           EmailSender, SMSSender
 ├── repository/
 │   ├── repository.go          # интерфейс RepositoryWriter
 │   ├── sqlite.go              # SQLiteRepo — хранение в SQLite
-│   ├── memory.go              # InMemoryRepository — хранение в памяти
-│   ├── sqlite_test.go
-│   └── memory_test.go
+│   └── memory.go              # InMemoryRepository — хранение в памяти
 ├── notifier/
 │   ├── notifier.go            # интерфейс Notifier
 │   ├── email.go               # EmailSender
-│   ├── sms.go                 # SMSSender
-│   └── notifier_test.go
+│   └── sms.go                 # SMSSender
 ├── service/
 │   ├── service.go             # OrderService — бизнес-логика
-│   └── service_test.go
+│   └── service_test.go        # тесты OrderService с моками (MockWriter, MockNotifier)
 ├── .github/workflows/ci.yml   # CI: gofmt, go vet, go test, go build
 ├── Makefile                   # типовые команды
 ├── go.mod / go.sum
@@ -89,6 +86,10 @@ make run        # или: go run .
 Заказы Ивана и Марии сохраняются в `orders.db` (SQLite), заказ Петра — в памяти.
 
 ## Тесты
+
+`OrderService` покрыт тестами с моками: `MockWriter` (мок `RepositoryWriter`) и
+`MockNotifier` (мок `Notifier`) «отрабатывают» без записи в базу данных и без
+реальной рассылки, поэтому тесты не зависят от ошибок внешних систем.
 
 ```sh
 make test       # или: go test ./...

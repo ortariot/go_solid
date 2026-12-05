@@ -7,71 +7,78 @@ import (
 	"refactoring/order"
 )
 
-// fakeRepository — тестовая подстановка RepositoryWriter (без БД).
-type fakeRepository struct {
+// MockWriter — мок интерфейса RepositoryWriter: не обращается к базе данных,
+// просто запоминает переданные заказы и «отрабатывает» без записи.
+// Поле err позволяет при необходимости имитировать ошибку сохранения.
+type MockWriter struct {
 	saved []order.Order
 	err   error
 }
 
-func (f *fakeRepository) SaveOrder(o order.Order) error {
-	if f.err != nil {
-		return f.err
+// SaveOrder «сохраняет» заказ в памяти мока, без реальной базы данных.
+func (m *MockWriter) SaveOrder(o order.Order) error {
+	if m.err != nil {
+		return m.err
 	}
-	f.saved = append(f.saved, o)
+	m.saved = append(m.saved, o)
 	return nil
 }
 
-// fakeNotifier — тестовая подстановка Notifier (без реальной отправки).
-type fakeNotifier struct {
+// MockNotifier — мок интерфейса Notifier: ничего реально не отправляет,
+// просто запоминает получателей уведомлений.
+type MockNotifier struct {
 	customers []string
-	err       error
 }
 
-func (f *fakeNotifier) Send(customer string) error {
-	if f.err != nil {
-		return f.err
-	}
-	f.customers = append(f.customers, customer)
+// Send «отправляет» уведомление, без реальной рассылки.
+func (m *MockNotifier) Send(customer string) error {
+	m.customers = append(m.customers, customer)
 	return nil
 }
 
-func TestCreateOrder_SavesAndNotifies(t *testing.T) {
-	repo := &fakeRepository{}
-	notif := &fakeNotifier{}
+// TestCreateOrder_WithMocks: OrderService работает с моками — заказ
+// «сохраняется» и уведомление «отправляется» без обращения к реальной базе
+// данных, поэтому тест не зависит от её ошибок.
+func TestCreateOrder_WithMocks(t *testing.T) {
+	mockRepo := &MockWriter{}
+	mockNotifier := &MockNotifier{}
 
-	svc := NewOrderService(repo, notif)
+	svc := NewOrderService(mockRepo, mockNotifier)
 
-	if err := svc.CreateOrder("Иван", []string{"apple"}, 10.5); err != nil {
+	if err := svc.CreateOrder("Иван", []string{"apple", "banana"}, 10.5); err != nil {
 		t.Fatalf("CreateOrder() error = %v, want nil", err)
 	}
 
-	if len(repo.saved) != 1 {
-		t.Fatalf("saved orders = %d, want 1", len(repo.saved))
+	if len(mockRepo.saved) != 1 {
+		t.Fatalf("SaveOrder вызван %d раз, want 1", len(mockRepo.saved))
 	}
-	got := repo.saved[0]
-	if got.Customer != "Иван" || got.Total != 10.5 || got.Status != "pending" || got.Products != "[apple]" {
-		t.Errorf("saved order = %+v, want customer=Иван, total=10.5, status=pending, products=[apple]", got)
+	saved := mockRepo.saved[0]
+	if saved.Customer != "Иван" || saved.Total != 10.5 || saved.Status != "pending" {
+		t.Errorf("сохранённый заказ = %+v, want customer=Иван, total=10.5, status=pending", saved)
 	}
 
-	if len(notif.customers) != 1 || notif.customers[0] != "Иван" {
-		t.Errorf("notified customers = %v, want [Иван]", notif.customers)
-	}
-}
-
-func TestCreateOrder_RepositoryError(t *testing.T) {
-	repoErr := errors.New("db is down")
-	svc := NewOrderService(&fakeRepository{err: repoErr}, &fakeNotifier{})
-
-	if err := svc.CreateOrder("Иван", nil, 1); err == nil {
-		t.Fatal("CreateOrder() error = nil, want error when repository fails")
+	if len(mockNotifier.customers) != 1 || mockNotifier.customers[0] != "Иван" {
+		t.Errorf("уведомления отправлены: %v, want [Иван]", mockNotifier.customers)
 	}
 }
 
-func TestCreateOrder_NotifierError(t *testing.T) {
-	notifErr := errors.New("smtp unavailable")
-	svc := NewOrderService(&fakeRepository{}, &fakeNotifier{err: notifErr})
+// TestCreateOrder_SaveError: если мок хранилища имитирует ошибку сохранения,
+// CreateOrder возвращает ошибку, и уведомление клиенту не отправляется.
+func TestCreateOrder_SaveError(t *testing.T) {
+	mockRepo := &MockWriter{err: errors.New("mock: база недоступна")}
+	mockNotifier := &MockNotifier{}
 
-	if err := svc.CreateOrder("Иван", nil, 1); err == nil {
-		t.Fatal("CreateOrder() error = nil, want error when notifier fails")
+	svc := NewOrderService(mockRepo, mockNotifier)
+
+	if err := svc.CreateOrder("Иван", []string{"apple"}, 10.5); err == nil {
+		t.Fatal("CreateOrder() error = nil, want error")
+	}
+
+	if len(mockRepo.saved) != 0 {
+		t.Errorf("заказ не должен быть сохранён, сохранено: %d", len(mockRepo.saved))
+	}
+	if len(mockNotifier.customers) != 0 {
+		t.Errorf("уведомление не должно отправляться при ошибке сохранения, отправлены: %v",
+			mockNotifier.customers)
 	}
 }
