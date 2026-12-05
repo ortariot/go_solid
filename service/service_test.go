@@ -7,15 +7,12 @@ import (
 	"refactoring/order"
 )
 
-// MockWriter — мок интерфейса RepositoryWriter: не обращается к базе данных,
-// просто запоминает переданные заказы и «отрабатывает» без записи.
-// Поле err позволяет при необходимости имитировать ошибку сохранения.
 type MockWriter struct {
 	saved []order.Order
 	err   error
 }
 
-// SaveOrder «сохраняет» заказ в памяти мока, без реальной базы данных.
+
 func (m *MockWriter) SaveOrder(o order.Order) error {
 	if m.err != nil {
 		return m.err
@@ -24,21 +21,17 @@ func (m *MockWriter) SaveOrder(o order.Order) error {
 	return nil
 }
 
-// MockNotifier — мок интерфейса Notifier: ничего реально не отправляет,
-// просто запоминает получателей уведомлений.
+
 type MockNotifier struct {
 	customers []string
 }
 
-// Send «отправляет» уведомление, без реальной рассылки.
+
 func (m *MockNotifier) Send(customer string) error {
 	m.customers = append(m.customers, customer)
 	return nil
 }
 
-// TestCreateOrder_WithMocks: OrderService работает с моками — заказ
-// «сохраняется» и уведомление «отправляется» без обращения к реальной базе
-// данных, поэтому тест не зависит от её ошибок.
 func TestCreateOrder_WithMocks(t *testing.T) {
 	mockRepo := &MockWriter{}
 	mockNotifier := &MockNotifier{}
@@ -62,8 +55,7 @@ func TestCreateOrder_WithMocks(t *testing.T) {
 	}
 }
 
-// TestCreateOrder_SaveError: если мок хранилища имитирует ошибку сохранения,
-// CreateOrder возвращает ошибку, и уведомление клиенту не отправляется.
+
 func TestCreateOrder_SaveError(t *testing.T) {
 	mockRepo := &MockWriter{err: errors.New("mock: база недоступна")}
 	mockNotifier := &MockNotifier{}
